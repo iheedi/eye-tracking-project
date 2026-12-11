@@ -3,13 +3,13 @@ import cv2 as cv
 import mediapipe as mp
 import numpy as np
 
-# Eye contour landmarks
+
 LEFT_EYE = [
     362, 382, 381, 380, 374, 373, 390, 249,
     263, 466, 388, 387, 386, 385, 384, 398
 ]
 
-# Initialize MediaPipe Face Landmarker
+
 BaseOptions = mp.tasks.BaseOptions
 FaceLandmarker = mp.tasks.vision.FaceLandmarker
 FaceLandmarkerOptions = mp.tasks.vision.FaceLandmarkerOptions
@@ -25,7 +25,7 @@ options = FaceLandmarkerOptions(
     min_face_presence_confidence=0.5
 )
 
-# Load image
+
 image = cv.imread("Images/look_center.jpg")
 
 if image is None:
@@ -35,7 +35,6 @@ if image is None:
 output = image.copy()
 height, width = image.shape[:2]
 
-# Convert image to RGB
 rgb_image = cv.cvtColor(image, cv.COLOR_BGR2RGB)
 
 with FaceLandmarker.create_from_options(options) as landmarker:
@@ -51,7 +50,7 @@ with FaceLandmarker.create_from_options(options) as landmarker:
 
         face = result.face_landmarks[0]
 
-        # Get eye contour coordinates
+        
         eye_points = np.array([
             [
                 int(face[p].x * width),
@@ -60,12 +59,12 @@ with FaceLandmarker.create_from_options(options) as landmarker:
             for p in LEFT_EYE
         ], dtype=np.int32)
 
-        # Extract eye region
+       
         ex, ey, ew, eh = cv.boundingRect(eye_points)
 
         eye_roi = image[ey:ey + eh, ex:ex + ew]
 
-        # Create mask for the eye shape
+       
         mask = np.zeros((eh, ew), dtype=np.uint8)
 
         local_eye_points = eye_points - np.array([ex, ey])
@@ -76,24 +75,24 @@ with FaceLandmarker.create_from_options(options) as landmarker:
             255
         )
 
-        # Convert eye region to grayscale
+        
         eye_gray = cv.cvtColor(
             eye_roi,
             cv.COLOR_BGR2GRAY
         )
 
-        # Apply Gaussian blur
+       
         eye_blur = cv.GaussianBlur(
             eye_gray,
             (5, 5),
             0
         )
 
-        # Ignore pixels outside the eye shape
+        
         gray_for_threshold = eye_blur.copy()
         gray_for_threshold[mask == 0] = 255
 
-        # Apply inverse Otsu thresholding
+        
         _,threshold_eye = cv.threshold(
            gray_for_threshold,
            40,
@@ -102,7 +101,7 @@ with FaceLandmarker.create_from_options(options) as landmarker:
 )
         threshold_eye[mask == 0] = 0
 
-        # Close small gaps in dark regions
+        
         kernel = np.ones((3, 3), np.uint8)
 
         threshold_eye = cv.morphologyEx(
@@ -111,14 +110,14 @@ with FaceLandmarker.create_from_options(options) as landmarker:
             kernel
         )
 
-        # Find contours
+        
         contours, _ = cv.findContours(
             threshold_eye,
             cv.RETR_EXTERNAL,
             cv.CHAIN_APPROX_SIMPLE
         )
 
-        # Filter possible pupil contours
+       
         eye_area = ew * eh
         candidates = []
 
@@ -152,13 +151,13 @@ with FaceLandmarker.create_from_options(options) as landmarker:
 
         if candidates:
 
-            # Select the largest suitable dark contour
+            
             pupil_contour = max(
                 candidates,
                 key=cv.contourArea
             )
 
-            # Calculate contour center using moments
+            
             M = cv.moments(pupil_contour)
 
             if M["m00"] != 0:
@@ -166,7 +165,7 @@ with FaceLandmarker.create_from_options(options) as landmarker:
                 pupil_x = int(M["m10"] / M["m00"]) + ex
                 pupil_y = int(M["m01"] / M["m00"]) + ey
 
-                # Draw selected contour
+                
                 contour_shifted = pupil_contour + np.array(
                     [[[ex, ey]]]
                 )
@@ -179,7 +178,7 @@ with FaceLandmarker.create_from_options(options) as landmarker:
                     1
                 )
 
-                # Draw estimated pupil position
+               
                 cv.circle(
                     output,
                     (pupil_x, pupil_y),
@@ -188,7 +187,7 @@ with FaceLandmarker.create_from_options(options) as landmarker:
                     -1
                 )
 
-                # Compare pupil position with eye center
+                
                 eye_center = ew // 2
                 pupil_position = pupil_x - ex
 
@@ -207,7 +206,7 @@ with FaceLandmarker.create_from_options(options) as landmarker:
                 print("Eye center:", ex + eye_center)
                 print("Gaze Direction:", gaze_direction)
 
-                # Display gaze direction
+                
                 cv.putText(
                     output,
                     gaze_direction,
@@ -224,7 +223,7 @@ with FaceLandmarker.create_from_options(options) as landmarker:
         else:
             print("No suitable pupil contour found.")
 
-        # Draw eye boundary
+        
         cv.polylines(
             output,
             [eye_points],
@@ -233,7 +232,7 @@ with FaceLandmarker.create_from_options(options) as landmarker:
             1
         )
 
-        # Display processing stages
+        
         cv.imshow("Eye ROI", eye_roi)
         cv.imshow("Gray Eye", eye_gray)
         cv.imshow("Threshold Eye", threshold_eye)
